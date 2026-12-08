@@ -97,7 +97,7 @@ configurations du dépôt.
 
 | Famille | Commandes refusées | Ce qui reste libre |
 | --- | --- | --- |
-| Activer le système | `nixos-rebuild switch\|boot\|test\|dry-activate`, `switch-to-configuration`, `nh os switch\|boot\|test`, `nixos-install`, `nixos-generate-config` qui écrit, `nixos-up` sans `--verifier` | `nixos-rebuild build`, `dry-build`, `build-vm`, `list-generations` ; `nh os build` ; `nix build` |
+| Activer le système | `nixos-rebuild switch\|boot\|test\|dry-activate`, `switch-to-configuration`, `nh os switch\|boot\|test`, `nixos-install`, `nixos-generate-config` qui écrit, `nixos-up` sans `--verifier`, `update` du dépôt nixos-config | `nixos-rebuild build`, `dry-build`, `build-vm`, `list-generations` ; `nh os build` ; `nix build` |
 | Activer l'utilisateur | `home-manager switch\|init\|uninstall`, `nh home switch` | `home-manager build`, `instantiate`, `generations`, `packages`, `news`, `option` ; `nh home build` |
 | Installer hors configuration | `nix-env -i/-u/-e…`, `nix profile install\|add\|remove\|upgrade` | `nix-env -q`, `nix profile list`, `nix shell nixpkgs#x -c …` |
 | Détruire des générations | `nix-collect-garbage`, `nix store gc\|delete`, `nix-store --gc\|--delete`, `nh clean`, `nix-env --delete-generations`, `home-manager expire-generations\|remove-generations` | `nix store diff-closures`, `nix-store -q` |
@@ -105,6 +105,11 @@ configurations du dépôt.
 `nixos-rebuild`, `nh` et `home-manager` sont jugés sur liste blanche : une
 sous-commande absente de la colonne de droite, ou masquée (`sw\itch`), est
 refusée.
+
+`update` est un mot courant (`nix flake update`, `git submodule update`, le
+`./update` d'un projet) : le garde ne juge que la commande `update` du dépôt
+nixos-config, reconnue à la fiche que son module y bake, et seulement là où elle
+est lancée. Sur un poste qui ne l'a pas, il reste inerte.
 
 Il juge une **invocation**, pas une chaîne. `grep nixos-rebuild fichier` passe,
 et un message de commit qui en parle aussi. Il couvre les chemins de traverse
@@ -121,8 +126,10 @@ Une commande refusée se lance à la main, dans un terminal.
 ## Ce qu'il ne fait pas
 
 - **Il n'applique jamais.** `nixconf proposer` imprime la commande ; c'est
-  l'utilisateur qui la lance. Une skill « appliquer » ne pourrait rien faire de
-  plus.
+  l'utilisateur qui la lance. Sur un poste du dépôt nixos-config, c'est
+  `update` quand elle applique la fiche demandée, depuis ce dépôt ; sinon
+  `nixos-up <fiche>`, puis `sudo nixos-rebuild switch`. Une skill « appliquer »
+  ne pourrait rien faire de plus.
 - **Il ne distribue pas de permissions.** Un plugin ne le peut pas. Chaque appel
   à `nixconf` demande donc une confirmation, jusqu'à ce que l'utilisateur
   réponde « oui, et ne plus demander ».

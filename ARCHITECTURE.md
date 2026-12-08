@@ -132,6 +132,46 @@ de voir ce qui enracine un chemin.
 
 → les en-têtes des deux fichiers ; les cas dans `tests/hooks/test_garde_nixos.sh`.
 
+## La commande `update` : proposée, et gardée par son texte
+
+Le dépôt nixos-config a ajouté `update` le 2026-12-08 (commit `e92e434`).
+Elle enchaîne `nixos-up <fiche>`, `nvd diff` et `sudo nixos-rebuild switch
+--impure --flake /etc/nixos#<fiche>`, soit les deux lignes que
+`nixconf proposer` imprimait, avec ce qui change entre elles. Son module la
+bake comme `nixos-up` : `fiche="${UPDATE_FICHE:-pc}"`, `depot=…`.
+
+**Proposée seule, quand elle appliquerait exactement cela.** `proposer` lit la
+fiche et le dépôt bakés dans la commande installée. Il propose `update` si la
+fiche est celle demandée et le dépôt celui-ci. Sinon, il propose les deux lignes
+d'avant : une autre fiche est nommée, un autre dépôt passe par
+`NIXOS_UP_DEPOT`, comme avant.
+
+**Gardée, parce que le plugin la propose.** Le CLAUDE.md du dépôt notait que
+« le garde ne la connaît pas ; c'est `sudo`, sans terminal, qui l'arrête ». Un
+plugin qui imprime une commande ne doit pas laisser une session la lancer.
+Mais `update` est un mot courant : `nix flake update`, `git submodule update`,
+le `./update` d'un projet, `brew update` hors de NixOS. Les règles des autres
+outils, appliquées telles quelles, auraient refusé `sh -c 'nix flake update'`
+et `MODE=update ./x`. Il y a donc deux écarts :
+
+- **le contexte d'abord, en builtins seuls.** Le garde ne s'éveille sur
+  `update` que si celle du PATH porte `${UPDATE_FICHE:-`. Ailleurs, il sort
+  avant toute lecture du JSON, même sans `jq` ni `nix` : un poste sans
+  `update` de nixos-config ne voit aucune différence ;
+- **la position de commande.** Dans une enveloppe, `update` ne compte qu'en
+  tête de ce qu'elle lance : juste après l'enveloppe, une option, un nombre,
+  une affectation ou un séparateur, ou à l'ouverture d'un guillemet. Un chemin
+  est lu tel quel : `conf-nixos/update` est refusé, le `./update` d'un projet
+  passe.
+
+Restent hors de vue, et c'est dit dans le garde : l'argument d'une option
+(`sudo -u root update`, `ssh hôte update`) et la prise par variable. Derrière,
+`sudo` demande son mot de passe. Sur le poste d'origine, aucune règle
+`NOPASSWD` ne l'en dispense (vérifié le 2026-12-08).
+
+→ `scripts/nixconf` (`update_installee`, `cmd_proposer`) ;
+`hooks/scripts/garde-nixos.sh` (`update_de_nixos_config`, `updates_lances`).
+
 ## Le serveur MCP : construit une fois, enraciné
 
 `mcp-nixos` est absent de nixpkgs stable (mesuré le 2026-10-19 sur la 25.05). Le

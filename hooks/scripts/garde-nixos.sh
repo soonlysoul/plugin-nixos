@@ -7,7 +7,9 @@
 #   activer le système      nixos-rebuild switch|boot|test|dry-activate,
 #                           switch-to-configuration, nh os switch|boot|test|rollback,
 #                           nixos-install, nixos-generate-config qui écrit,
-#                           nixos-up sans --verifier (l'outil du dépôt nixos-config)
+#                           nixos-up sans --verifier, update hors --help (les
+#                           outils du dépôt nixos-config ; update reconnue à son
+#                           texte, car son nom est un mot courant)
 #   activer l'utilisateur   home-manager switch|init|uninstall, nh home switch
 #   installer impérativement  nix-env -i/-u/-e…, nix profile install|add|remove|upgrade
 #                           — un paquet posé ainsi survit à tous les rebuilds sans
@@ -59,7 +61,36 @@ IFS= read -r -d '' entree || true
 # pas (mesuré le 2026-10-19). « nh » exige une frontière après lui, sans quoi
 # « enhance » ou « nhost » réveilleraient le garde pour rien.
 _gardes='nixos-rebuild|nixos-up|nixos-install|nixos-generate-config|switch-to-configuration|home-manager|nix-collect-garbage|nix-store|nix-env|nix([^A-Za-z0-9_.-]|$)|nh([^A-Za-z0-9_.-]|$)'
-[[ "$entree" =~ $_gardes ]] || exit 0
+_update='(^|[^A-Za-z0-9_.-])update([^A-Za-z0-9_.-]|$)'
+
+# Vrai si le mot de commande $1 lance la commande update du dépôt nixos-config :
+# un chemin est lu tel quel, un nom nu cherché dans le PATH. Elle se reconnaît à
+# son texte, la fiche que son module y bake (« fiche="${UPDATE_FICHE:-pc}" »).
+# En builtins seuls : il sert de test de contexte, avant toute lecture du JSON.
+update_de_nixos_config() {
+  local f="$1" d texte=""
+  local -a dossiers
+  if [[ "$f" != */* ]]; then
+    IFS=: read -ra dossiers <<< "$PATH"
+    f=""
+    for d in "${dossiers[@]}"; do
+      if [[ -x "$d/$1" && ! -d "$d/$1" ]]; then
+        f="$d/$1"
+        break
+      fi
+    done
+  fi
+  [[ -n "$f" && -r "$f" && ! -d "$f" ]] || return 1
+  IFS= read -r -d '' texte < "$f"
+  [[ "$texte" == *'${UPDATE_FICHE:-'* ]]
+}
+
+# « update » est un mot courant — « git submodule update », « brew update » :
+# il ne réveille le garde que sur un poste dont la commande update est celle de
+# nixos-config. Ailleurs, le garde sort ici, même sans jq ni nix pour lire.
+if ! [[ "$entree" =~ $_gardes ]]; then
+  [[ "$entree" =~ $_update ]] && update_de_nixos_config update || exit 0
+fi
 
 # Cherche la bibliothèque à côté de ce fichier, que le plugin soit lancé depuis
 # son cache ou depuis une copie du dépôt.
@@ -178,6 +209,72 @@ if invoque 'nixos-up'; then
     refuser "nixos-up dépose dans /etc/nixos et appelle sudo pour cela.
        Pour vérifier sans rien déposer : nixos-up --verifier <fiche>"
   fi
+fi
+
+# update — la commande du dépôt nixos-config qui enchaîne nixos-up <fiche>, nvd
+# diff et sudo nixos-rebuild switch. Comme nixos-up, elle n'écrit pas « sudo »
+# sur sa ligne de commande. Son nom, lui, est un mot courant, d'où deux écarts
+# aux règles des autres outils, pour rester inerte hors d'elle :
+#
+#   - seule l'update de nixos-config est jugée, reconnue à son texte
+#     (update_de_nixos_config, en tête) : le ./update d'un projet passe ;
+#   - dans une enveloppe, « update » ne compte qu'en tête de ce qu'elle lance :
+#     juste après l'enveloppe, une option, un nombre, une affectation ou un
+#     séparateur, ou à l'ouverture d'un guillemet. « sudo update », « bash -c
+#     update », « timeout 900 update » sont jugés ; « sudo nix flake update » et
+#     « sh -c 'npm update' » passent, le mot qui précède en fait un argument.
+#
+# Ce qui reste hors de vue : l'argument d'une option (« sudo -u root update »,
+# « ssh hôte update »), et la prise par variable (« x=update; $x ») —
+# « MODE=update ./x » est trop courant pour refuser au doute. Derrière, sudo
+# demande son mot de passe, et sans terminal il refuse.
+#
+# Rend, un par ligne, le mot de commande — guillemets et antislashs ôtés — de
+# chaque « update » que lance le segment $2, de nom de commande résolu $1, hors
+# --help et -h, qui ne font qu'imprimer.
+updates_lances() {
+  local premier="$1" seg="$2" i mot nu prec suivant
+  local -a mots
+  # Un séparateur neutralisé entre guillemets (« sh -c "cd x && update" ») est
+  # un mot à lui seul : ce qui le suit commence une commande.
+  read -ra mots <<< "${seg//$'\001'/ $'\001' }"
+  for i in "${!mots[@]}"; do
+    mot="${mots[$i]}"
+    nu="${mot//[\"\'\\]/}"
+    [ "${nu##*/}" = update ] || continue
+    if [ "$i" -gt 0 ]; then
+      executeur "$premier" "$seg" || continue
+      case "$mot" in
+        [\"\']*) ;;
+        *)
+          prec="${mots[$((i - 1))]//[\"\'\\]/}"
+          case "$prec" in
+            -* | [0-9]* | [A-Za-z_]*=* | $'\001') ;;
+            *) executeur "${prec##*/}" "$seg" || continue ;;
+          esac
+          ;;
+      esac
+    fi
+    suivant="${mots[$((i + 1))]:-}"
+    case "${suivant//[\"\'\\]/}" in
+      --help | -h) continue ;;
+    esac
+    printf '%s\n' "$nu"
+  done
+}
+
+if [[ "$_NU" =~ $_update ]]; then
+  for _i in "${!_SEGMENTS[@]}"; do
+    [[ "${_SEGMENTS[$_i]}" == *update* ]] || continue
+    while IFS= read -r _mot; do
+      update_de_nixos_config "$_mot" || continue
+      refuser "update dépose dans /etc/nixos par nixos-up, puis active par
+       sudo nixos-rebuild switch.
+       Pour PROUVER qu'une configuration tient, sans privilège et sans rien
+       changer au système :
+         $verifier_cmd [hôte]"
+    done < <(updates_lances "${_PREMIERS[$_i]}" "${_SEGMENTS[$_i]}")
+  done
 fi
 
 # nh — l'enveloppe de nixos-rebuild et de home-manager. Liste blanche, comme

@@ -244,7 +244,41 @@ chmod +x "$FAUX/nixos-up"
 nixconf proposer alpha
 attendre "dépôt nixos-config : nixos-up puis /etc/nixos" '[[ "$SORTIE" == *"nixos-up alpha"* ]] && [[ "$SORTIE" == *"sudo nixos-rebuild switch --impure --flake $NIXCONF_ETC#alpha"* ]]'
 attendre "nixos-up baké ailleurs : NIXOS_UP_DEPOT posé, et dit" '[[ "$SORTIE" == *"NIXOS_UP_DEPOT=$HOME/Nixos nixos-up alpha"* ]] && [[ "$SORTIE" == *"⚠"* ]]'
-rm -f "$FAUX/nixos-up"
+
+# La commande update du dépôt nixos-config enchaîne nixos-up, nvd diff et
+# sudo nixos-rebuild switch, pour la fiche et depuis le dépôt que son module y
+# bake. Elle n'est proposée que si elle appliquerait exactement cela.
+faux_update() {
+  printf '#!/usr/bin/env bash\nfiche="${UPDATE_FICHE:-%s}"\ndepot="${UPDATE_DEPOT:-%s}"\n' "$1" "$2" > "$FAUX/update"
+  chmod +x "$FAUX/update"
+}
+ligne_update=$'\n  update\n'
+ligne_nixos_up=$'\n  nixos-up alpha\n'
+printf '#!/usr/bin/env bash\ndepot="${NIXOS_UP_DEPOT:-%s}"\n' "$HOME/Nixos" > "$FAUX/nixos-up"
+nixconf proposer alpha
+attendre "nixos-up de ce dépôt, sans update : nixos-up puis /etc/nixos, sans avertissement" '[[ "$SORTIE" == *"$ligne_nixos_up"* ]] && [[ "$SORTIE" == *"sudo nixos-rebuild switch --impure --flake $NIXCONF_ETC#alpha"* ]] && [[ "$SORTIE" != *"⚠"* ]] && [[ "$SORTIE" != *"$ligne_update"* ]]'
+faux_update alpha "$HOME/Nixos"
+nixconf proposer alpha
+attendre "update applique cette fiche depuis ce dépôt : proposée seule" '[ "$STATUT" = 0 ] && [[ "$SORTIE" == *"$ligne_update"* ]] && [[ "$SORTIE" != *"$ligne_nixos_up"* ]] && [[ "$SORTIE" != *"  sudo nixos-rebuild switch --impure"* ]]'
+attendre "ce qu'update enchaîne est dit" '[[ "$SORTIE" == *"# nixos-up alpha, "*"nvd"*"sudo nixos-rebuild switch"* ]]'
+attendre "le retour en arrière reste donné" '[[ "$SORTIE" == *"--rollback"* ]]'
+printf '{ }\n' > "$HOME/Nixos/conf-nixos/machines/gamma.nix"
+nixconf proposer alpha
+attendre "un fichier non enregistré : git add d'abord, puis update" '[[ "$SORTIE" == *"git -C $HOME/Nixos add -- conf-nixos"*"$ligne_update"* ]]'
+git -C "$HOME/Nixos" add -A
+faux_update beta "$HOME/Nixos"
+nixconf proposer alpha
+attendre "update baké pour une autre fiche : nixos-up alpha, et pourquoi" '[[ "$SORTIE" == *"$ligne_nixos_up"* ]] && [[ "$SORTIE" != *"$ligne_update"* ]] && [[ "$SORTIE" == *"update applique la fiche beta"* ]]'
+faux_update alpha "$HOME/ancien"
+nixconf proposer alpha
+attendre "update baké pour un autre dépôt : nixos-up alpha" '[[ "$SORTIE" == *"$ligne_nixos_up"* ]] && [[ "$SORTIE" != *"$ligne_update"* ]]'
+faux_update '@fiche@' '@depot@'
+nixconf proposer alpha
+attendre "update non baké : nixos-up alpha" '[[ "$SORTIE" == *"$ligne_nixos_up"* ]] && [[ "$SORTIE" != *"$ligne_update"* ]]'
+printf '#!/usr/bin/env bash\necho "mise à jour du projet"\n' > "$FAUX/update"
+nixconf proposer alpha
+attendre "un update qui n'est pas celui de nixos-config : ignoré" '[[ "$SORTIE" == *"$ligne_nixos_up"* ]] && [[ "$SORTIE" != *"$ligne_update"* ]] && [[ "$SORTIE" != *"update applique"* ]]'
+rm -f "$FAUX/update" "$FAUX/nixos-up"
 attendre "le retour en arrière est donné" '[[ "$SORTIE" == *"--rollback"* ]]'
 attendre "aucune sous-commande n'a appelé sudo" '! grep -q SUDO "$STUB_JOURNAL"'
 unset NIXOS_CONF

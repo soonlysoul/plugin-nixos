@@ -123,6 +123,97 @@ passe "nixos-up --verifier pc"
 passe "nixos-up --help"
 passe "nixos-up -v pc"
 
+echo "# update — la commande du dépôt nixos-config, reconnue à son texte"
+# Elle enchaîne nixos-up et sudo nixos-rebuild switch. Son nom est un mot
+# courant : le garde ne juge que l'update de nixos-config, reconnue à la fiche
+# que son module y bake. Deux doublures, l'une en tête du PATH à chaque cas, sans
+# dépendre de ce que porte la machine qui lance la suite : celle de nixos-config,
+# et un « update » quelconque, celui d'un autre outil.
+UPD_NIXOS=$(mktemp -d)
+UPD_AUTRE=$(mktemp -d)
+PROJET=$(mktemp -d)
+cat > "$UPD_NIXOS/update" << 'EOF'
+#!/usr/bin/env bash
+fiche="${UPDATE_FICHE:-pc}"
+depot="${UPDATE_DEPOT:-/home/u/Nixos}"
+EOF
+printf '#!/usr/bin/env bash\necho "mise à jour du projet"\n' > "$UPD_AUTRE/update"
+mkdir -p "$PROJET/conf-nixos"
+cp "$UPD_NIXOS/update" "$PROJET/conf-nixos/update"
+cp "$UPD_AUTRE/update" "$PROJET/update"
+chmod +x "$UPD_NIXOS/update" "$UPD_AUTRE/update" "$PROJET/conf-nixos/update" "$PROJET/update"
+refuse_u() { run_hook "$GARDE" "$(bash_input "$1" "${2:-Bash}")" PATH="$UPD_NIXOS:$PATH"; expect_blocked "refuse  : $1"; }
+passe_u() { run_hook "$GARDE" "$(bash_input "$1" "${2:-Bash}")" PATH="$UPD_NIXOS:$PATH"; expect_status "passe   : $1" 0; }
+
+refuse_u "update"
+refuse_u "update 2>&1 | tail -40"
+refuse_u "update" Monitor
+refuse_u "$UPD_NIXOS/update"
+refuse_u "command update"
+refuse_u "env NO_COLOR=1 update"
+refuse_u "nohup update > /tmp/update.log"
+refuse_u '"update"'
+refuse_u "\\update"
+refuse_u "nixos-up --verifier pc && update"
+refuse_u "git -C /home/u/Nixos commit -qm x && update"
+refuse_u "sudo update"
+refuse_u "timeout 900 update"
+refuse_u "bash -c update"
+refuse_u "bash -lc 'update'"
+refuse_u 'sh -c "cd /home/u/Nixos && update"'
+refuse_u "tmux new-session -d 'update'"
+refuse_u "script -qc update /dev/null"
+refuse_u "systemd-run --user -t update"
+refuse_u "echo | xargs update"
+refuse_u "runuser -u soon -- update"
+run_hook "$GARDE" "$(bash_input "update")" PATH="$UPD_NIXOS:$PATH"
+attendre "le refus dit ce qu'update enchaîne, et comment prouver sans appliquer" \
+  '[[ "$HOOK_STDERR" == *"nixos-rebuild switch"* ]] && [[ "$HOOK_STDERR" == *"nixconf verifier"* ]]'
+passe_u "update --help"
+passe_u "update -h"
+
+echo "# update — un mot courant, qui reste libre"
+passe_u "nix flake update"
+passe_u "nix flake update --flake /home/u/Nixos/conf-nixos"
+passe_u "sudo nix flake update"
+passe_u "sh -c 'nix flake update'"
+passe_u 'bash -c "npm update"'
+passe_u "git submodule update --init"
+passe_u "npm update"
+passe_u "claude plugin update plugin-nixos@soon"
+passe_u "MODE=update ./deploy.sh"
+passe_u "echo update"
+passe_u "grep -n update conf-nixos/update"
+passe_u "shellcheck conf-nixos/update"
+passe_u "bats tests/update.bats"
+passe_u "git diff -- conf-nixos/update"
+passe_u "git commit -m 'Ajouter la commande update'"
+
+# Un chemin est lu tel quel, depuis le répertoire du garde : le script du dépôt
+# est celui de nixos-config, le ./update d'un projet ne l'est pas.
+cd "$PROJET" || exit 1
+refuse_u "UPDATE_FICHE=pc conf-nixos/update"
+refuse_u "bash conf-nixos/update"
+passe_u "./update"
+passe_u "bash ./update --tout"
+cd - > /dev/null || exit 1
+
+# Hors du poste qui porte l'update de nixos-config, « update » n'est pas un
+# outil gardé : le garde y reste inerte, même sans jq ni nix pour lire.
+run_hook "$GARDE" "$(bash_input "update")" PATH="$UPD_AUTRE:$PATH"
+expect_status "un autre update, en tête du PATH : passe" 0
+sans_update=$(path_without update)
+run_hook "$GARDE" "$(bash_input "update")" PATH="$sans_update"
+expect_status "aucun update dans le PATH : passe" 0
+rm -rf "$sans_update"
+vide=$(mktemp -d)
+statut=$(env PATH="$vide" "$BASH" "$GARDE" <<< '{"tool_name":"Bash","tool_input":{"command":"brew update && update"}}' > /dev/null 2>&1; echo $?)
+attendre "sans AUCUN binaire ni update de nixos-config : « update » passe" '[ "$statut" = 0 ]'
+statut=$(env PATH="$UPD_NIXOS" "$BASH" "$GARDE" <<< '{"tool_name":"Bash","tool_input":{"command":"update"}}' > /dev/null 2>&1; echo $?)
+attendre "l'update de nixos-config, sans jq ni nix pour lire : refusée" '[ "$statut" = 2 ]'
+rmdir "$vide"
+rm -rf "$UPD_NIXOS" "$UPD_AUTRE" "$PROJET"
+
 echo "# nh — l'enveloppe"
 refuse "nh os switch ."
 refuse "nh os boot -H pc"

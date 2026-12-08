@@ -127,6 +127,24 @@ depot_nixos_up() {
   [ -n "$chemin" ] && printf '%s\n' "$chemin"
 }
 
+# La fiche et le dépôt que la commande update installée porte en dur, séparés
+# par une tabulation. Le même module du dépôt nixos-config la bake, à côté de
+# nixos-up : « fiche="${UPDATE_FICHE:-pc}" ». Elle enchaîne nixos-up <fiche>,
+# nvd diff, puis sudo nixos-rebuild switch --impure --flake /etc/nixos#<fiche>.
+# « update » est un nom courant : un autre outil qui le porte n'a pas ces deux
+# lignes, et n'est pas elle.
+update_installee() {
+  local bin fiche depot
+  bin="$(command -v update 2> /dev/null)" || return 1
+  bin="$(readlink -f "$bin")"
+  fiche="$(grep -m1 -oE 'UPDATE_FICHE:-[^}"]+' "$bin" 2> /dev/null)" || return 1
+  depot="$(grep -m1 -oE 'UPDATE_DEPOT:-[^}"]+' "$bin" 2> /dev/null)" || return 1
+  fiche="${fiche#UPDATE_FICHE:-}"
+  depot="${depot#UPDATE_DEPOT:-}"
+  if [ "$fiche" = "@fiche@" ] || [ "$depot" = "@depot@" ]; then return 1; fi
+  printf '%s\t%s\n' "$fiche" "$depot"
+}
+
 emplacements_usuels() {
   printf '%s\n' \
     "$HOME/Nixos" "$HOME/nixos" "$HOME/nixos-config" "$HOME/.nixos" \
@@ -688,7 +706,7 @@ cmd_lints() {
 }
 
 cmd_proposer() {
-  local prefixe="" nu_depot impur=""
+  local prefixe="" nu_depot impur="" u_fiche="" u_depot="" par_update=0
   exiger_conf
   choisir_hote "${1:-}" || exit "$USAGE"
   [ "${#IMPUR[@]}" -gt 0 ] && impur=" --impure"
@@ -711,12 +729,25 @@ cmd_proposer() {
     # puis on applique depuis là. Elle porte son dépôt en dur — s'il n'est pas
     # celui-ci, elle déposerait l'autre.
     nu_depot="$(depot_nixos_up)"
+    IFS="$(printf '\t')" read -r u_fiche u_depot < <(update_installee)
     if [ -n "$nu_depot" ] && [ "$(readlink -f "$nu_depot")" != "$(readlink -f "$DEPOT")" ]; then
       printf '  # ⚠ la commande nixos-up installée dépose %s, pas ce dépôt\n' "$nu_depot"
       prefixe="NIXOS_UP_DEPOT=$DEPOT "
+    elif [ -n "$u_depot" ] && [ "$(readlink -f "$u_depot")" = "$(readlink -f "$DEPOT")" ]; then
+      # La commande update du même module enchaîne les deux lignes ci-dessous,
+      # et montre ce qui change entre elles. Elle n'applique que sa fiche.
+      if [ "$u_fiche" = "$HOTE" ]; then
+        par_update=1
+        printf '  update\n'
+        printf '  # nixos-up %s, ce qui change (nvd), puis sudo nixos-rebuild switch\n' "$HOTE"
+      else
+        printf '  # update applique la fiche %s ; pour %s :\n' "$u_fiche" "$HOTE"
+      fi
     fi
-    printf '  %snixos-up %s\n' "$prefixe" "$HOTE"
-    printf '  sudo nixos-rebuild switch --impure --flake %s#%s\n' "$etc" "$HOTE"
+    if [ "$par_update" -eq 0 ]; then
+      printf '  %snixos-up %s\n' "$prefixe" "$HOTE"
+      printf '  sudo nixos-rebuild switch --impure --flake %s#%s\n' "$etc" "$HOTE"
+    fi
   else
     # Sur un NixOS fraîchement installé, les flakes ne sont pas encore activés :
     # NIX_CONFIG les active pour cette commande, le temps que la configuration

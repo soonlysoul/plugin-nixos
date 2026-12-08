@@ -1,5 +1,24 @@
 # Journal des versions
 
+## [à venir] — en cours
+
+### Modifié
+
+- `nixconf proposer` propose la commande `update` du dépôt nixos-config
+  (`nixos-up <fiche>`, `nvd diff`, puis `sudo nixos-rebuild switch`, en une
+  commande) quand celle qui est installée applique la fiche demandée, depuis ce
+  dépôt. Les skills `modifie`, `verifie` et `installe` finissent donc sur
+  `update`. Avec une autre fiche, il propose `nixos-up <fiche>` puis
+  `sudo nixos-rebuild switch` comme avant, et dit pourquoi. Avec un autre
+  dépôt, ou sans `update`, rien ne change.
+- Le garde refuse `update` (hors `--help`), seule, par son chemin, ou lancée
+  par une enveloppe (`sudo`, `bash -c`, `timeout`, `tmux`…). Comme son nom est un
+  mot courant, il ne juge que l'`update` de nixos-config, reconnue à la fiche
+  bakée dans son texte, et seulement en position de commande. Le garde reste
+  inerte pour `nix flake update`, `git submodule update`, `sh -c 'npm update'`
+  et le `./update` d'un projet. Sur un poste sans cette commande, il ne s'éveille
+  pas, même sans `jq` ni `nix`.
+
 ## [0.2.0] — 2026-10-20
 
 Réécrit au modèle de plugin-flutter par plugin-plugin, depuis 0.1.2 : mêmes
