@@ -1,6 +1,6 @@
 # Journal des versions
 
-## [à venir] — en cours
+## [0.2.1] — 2026-12-08
 
 ### Modifié
 
@@ -18,6 +18,8 @@
   inerte pour `nix flake update`, `git submodule update`, `sh -c 'npm update'`
   et le `./update` d'un projet. Sur un poste sans cette commande, il ne s'éveille
   pas, même sans `jq` ni `nix`.
+
+Coût en contexte permanent : ~1185 tokens — installe ~310, modifie ~290, verifie ~290, cherche ~300.
 
 ## [0.2.0] — 2026-10-20
 
