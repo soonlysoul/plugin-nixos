@@ -29,10 +29,10 @@ verifier_json() {
 echo "# plugin.json"
 verifier_json "JSON valide" '.' "$PLUGIN_JSON"
 verifier_json "nom en kebab-case" '.name | test("^[a-z0-9]+(-[a-z0-9]+)*$")' "$PLUGIN_JSON"
-verifier_json "version SemVer" '.version | test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")' "$PLUGIN_JSON"
+verifier_json "pas de champ version (la version est le commit)" 'has("version") | not' "$PLUGIN_JSON"
 verifier_json "description, auteur, licence MIT" '(.description | length > 0) and (.author.name | length > 0) and .license == "MIT"' "$PLUGIN_JSON"
 verifier_json "aucune adresse électronique publiée" '[.. | strings | select(test("@[a-z0-9-]+\\."))] | length == 0' "$PLUGIN_JSON"
-verifier_json "seulement des champs connus" '(keys - ["name", "version", "description", "author", "license", "keywords", "homepage", "repository"]) == []' "$PLUGIN_JSON"
+verifier_json "seulement des champs connus" '(keys - ["name", "description", "author", "license", "keywords", "homepage", "repository"]) == []' "$PLUGIN_JSON"
 # Le dépôt GitHub porte le nom du plugin : soonlysoul/<name>.
 verifier_json "homepage et repository : le dépôt soonlysoul/<name>" '.homepage == "https://github.com/soonlysoul/\(.name)" and .repository == .homepage' "$PLUGIN_JSON"
 

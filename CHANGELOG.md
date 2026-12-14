@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 2026-12-14
+
+### Modifié
+
+- Le plugin n'a plus de numéro de version : chaque fusion sur `main` est une
+  publication, et Claude Code prend le commit pour version. Un poste dont la
+  marketplace `soon` est en mise à jour automatique reçoit donc chaque fusion
+  sans autre geste. Les entrées de ce journal sont désormais datées.
+
 ## [0.2.1] — 2026-12-08
 
 ### Modifié
