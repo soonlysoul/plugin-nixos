@@ -10,8 +10,9 @@ configuration et de détruire des générations.
 Rien n'y est propre à une machine. Installé sur un PC neuf, il sert tout de
 suite, sans `jq`, sans flakes activés et sans `mcp-nixos` déclaré.
 
-Version **0.2.1**. Testé avec Claude Code 2.1.296 sur NixOS 25.05 ; Claude Code
-2.1.295 ou plus requis (forme exec des hooks).
+Sans numéro de version : chaque fusion sur `main` est une publication, et un
+poste en mise à jour automatique la reçoit seul. Testé avec Claude Code 2.1.296
+sur NixOS 25.05 ; Claude Code 2.1.295 ou plus requis (forme exec des hooks).
 
 ## Ce qu'il apporte
 

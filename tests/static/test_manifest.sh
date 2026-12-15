@@ -23,14 +23,16 @@ else
   pass "plugin.json est du JSON valide"
   check "name est $NAME" ".name == \"$NAME\"" "$PLUGIN_JSON"
   check "name suit plugin-<domaine>" '.name | type == "string" and test("^plugin-[a-z0-9]+(-[a-z0-9]+)*$")' "$PLUGIN_JSON"
-  check "version est SemVer" '.version | type == "string" and test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$")' "$PLUGIN_JSON"
+  # Pas de champ version : Claude Code prend alors le commit de main pour version, et chaque
+  # fusion met à jour les postes dont la marketplace est en mise à jour automatique.
+  check "pas de champ version (la version est le commit)" 'has("version") | not' "$PLUGIN_JSON"
   check "description non vide" '.description | type == "string" and length > 0' "$PLUGIN_JSON"
   check "author.name est Soon" '.author.name == "Soon"' "$PLUGIN_JSON"
   check "author sans e-mail" '.author | keys == ["name"]' "$PLUGIN_JSON"
   check "license est MIT" '.license == "MIT"' "$PLUGIN_JSON"
   check "homepage est le dépôt GitHub" ".homepage == \"$REPOSITORY\"" "$PLUGIN_JSON"
   check "repository est le dépôt GitHub" ".repository == \"$REPOSITORY\"" "$PLUGIN_JSON"
-  check "aucun champ inconnu" '(keys - ["name", "version", "description", "author", "license", "keywords", "homepage", "repository"]) == []' "$PLUGIN_JSON"
+  check "aucun champ inconnu" '(keys - ["name", "description", "author", "license", "keywords", "homepage", "repository"]) == []' "$PLUGIN_JSON"
   grep -q '@' "$PLUGIN_JSON" && fail "aucune adresse e-mail dans plugin.json" "$(grep -n '@' "$PLUGIN_JSON")" \
     || pass "aucune adresse e-mail dans plugin.json"
 fi
@@ -58,12 +60,12 @@ echo "# fichiers à la racine"
 [[ -f $PLUGIN_ROOT/LICENSE ]] && grep -q '^MIT License' "$PLUGIN_ROOT/LICENSE" && grep -q 'Copyright (c) [0-9]* Soon$' "$PLUGIN_ROOT/LICENSE" \
   && pass "LICENSE MIT au nom de Soon" || fail "LICENSE MIT au nom de Soon" "$PLUGIN_ROOT/LICENSE"
 [[ -s $PLUGIN_ROOT/README.md ]] && pass "README.md présent" || fail "README.md présent"
-version=$(jq -r '.version // empty' "$PLUGIN_JSON" 2>/dev/null)
 if [[ -f $PLUGIN_ROOT/CHANGELOG.md ]] && grep -q '^# Journal des versions' "$PLUGIN_ROOT/CHANGELOG.md"; then
   pass "CHANGELOG.md en français"
-  [[ -n $version ]] && grep -qF "## [$version]" "$PLUGIN_ROOT/CHANGELOG.md" \
-    && pass "CHANGELOG.md a une entrée pour la version $version" \
-    || fail "CHANGELOG.md a une entrée pour la version de plugin.json" "version : ${version:-illisible}"
+  premiere=$(grep -m1 '^## ' "$PLUGIN_ROOT/CHANGELOG.md")
+  [[ $premiere =~ [0-9]{4}-[0-9]{2}-[0-9]{2} ]] \
+    && pass "la première entrée du CHANGELOG.md est datée ($premiere)" \
+    || fail "la première entrée du CHANGELOG.md est datée" "${premiere:-aucune entrée}"
 else
   fail "CHANGELOG.md en français" "absent, ou sans titre « # Journal des versions »"
 fi
